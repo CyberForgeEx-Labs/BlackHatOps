@@ -1,49 +1,82 @@
-# BlackHatOps - BlackHat Operations (Offensive Security Operations)
+# BlackHatOps - Offensive Security Operations
 
-A collection of C programs designed for educational and research purposes in offensive security. This repository includes tools for working with sockets, creating reverse shells, executing shellcode, and performing process injection.
+A collection of C programs for **educational and authorized-security-testing
+purposes**. The repository demonstrates socket programming, a reverse shell,
+in-memory shellcode execution, remote process injection, and a Windows
+controller/agent pair.
 
-## Overview
+> **Disclaimer**: Use these programs only on systems you own or have explicit
+> written permission to test. Unauthorized use is illegal and unethical. The
+> authors are not responsible for misuse or damage. Always comply with local
+> laws and regulations.
 
-BlackHatOps provides a set of C programs to help security researchers and enthusiasts understand and practice offensive security techniques in controlled, legal environments. The tools are intended for learning and experimentation on systems you own or have explicit permission to test.
+## Layout
 
-## Features
+```
+.
+├── Makefile
+├── README.md
+├── basic-concepts/
+│   ├── README.md
+│   ├── socket-basics/          TCP client (Windows) + server (Linux)
+│   ├── reverse-shell/          cmd.exe over TCP (Windows)
+│   ├── shellcode-execution/    VirtualAlloc + thread (Windows)
+│   └── process-injection/      Remote thread injection by PID (Windows)
+└── main-project/
+    ├── README.md
+    ├── protocol.h              Shared frame format and XOR keys
+    ├── server.c                POSIX controller (Linux)
+    └── backdoor.c              Windows agent
+```
 
-- **Sockets**: Programs for establishing and managing network sockets.
-- **Reverse Shell**: Tools to create reverse shell connections for educational purposes.
-- **Shellcode Execution**: Utilities for executing shellcode in a controlled environment.
-- **Process Injection**: Examples demonstrating process injection techniques.
+Each subdirectory contains its own `README.md` with the details of that
+program.
 
-## Getting Started
+## Prerequisites
 
-### Prerequisites
+- **Linux / POSIX**: `gcc` and `make` (e.g. `sudo apt install build-essential`).
+- **Windows targets**: MinGW-w64 (`x86_64-w64-mingw32-gcc` or MSYS2 `gcc`).
+- **Optional**: Netcat for the reverse-shell example.
 
-- A C compiler (e.g., `gcc`) installed on your system.
-- Basic knowledge of C programming and command-line operations.
-- Git installed to clone the repository.
+## Build
 
-### Installation
+From the repository root:
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/CyberForgeEx/BlackHatOps.git
-   ```
-2. Navigate to the project directory:
-   ```bash
-   cd BlackHatOps
-   ```
-### Usage
+```bash
+make linux      # builds build/server with the native compiler
+make windows    # cross-compiles the Windows binaries into build/
+make all        # both
+make clean
+```
 
-Each program in the repository includes its own instructions for compilation and execution. Refer to the individual source files or accompanying documentation for specific usage details.
+On Windows with MSYS2/MinGW, build the Windows targets with:
 
-## Disclaimer
+```bash
+make windows WINCC=gcc
+```
 
-The tools and programs in this repository are strictly for **educational and research purposes**. They are designed to help users understand offensive security techniques in legal, controlled environments, such as systems you own or have explicit permission to test. Unauthorized use of these tools against any system without consent is **illegal and unethical**. The developers are not responsible for any misuse or damages caused by improper use. Always ensure compliance with local laws and regulations when using these tools.
+The Makefile uses `-Wall -Wextra -O2 -std=c11`. All Windows networking targets
+link `-lws2_32`.
 
+Individual programs can also be compiled directly; see each directory's
+README for the exact command.
 
-## Acknowledgments
-- Built with a focus on advancing cybersecurity education.
+## Security notes
 
-## Biggest Update in Progress 
+- The controller/agent wire format uses a fixed-key XOR, which is
+  **obfuscation, not encryption**. There is no authentication, integrity
+  protection, or replay protection.
+- The reverse shell and agent execute commands with the privileges of the
+  account that starts them (Windows `cmd.exe` and `_popen`, respectively).
+- Shellcode byte arrays in the examples are illustrative msfvenom output.
+  Do not run third-party shellcode you did not generate yourself.
+- Persistence, defense-evasion, and event-log-clearing routines modify the
+  host. Test only in isolated virtual machines that you can snapshot and
+  restore.
 
-I'm currently working on a major overhaul to implementation across all core components. This update focuses on significantly improving entire codebase.
-This is a critical step to ensure the project remains at the forefront of offensive security research.
+## Status
+
+The "Basic Concepts" examples compile cleanly with MinGW-w64. `main-project`
+builds on Windows with MinGW-w64; the POSIX controller is intended for Linux
+and was syntax-checked during the last cleanup but not link-tested on a Linux
+host.
