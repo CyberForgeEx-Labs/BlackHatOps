@@ -13,6 +13,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +26,9 @@ static int send_all(int fd, const char *buf, size_t len)
     size_t sent = 0;
     while (sent < len) {
         ssize_t n = send(fd, buf + sent, len - sent, 0);
+        if (n < 0 && errno == EINTR) {
+            continue;
+        }
         if (n <= 0) {
             return 0;
         }
@@ -43,6 +47,12 @@ int main(int argc, char **argv)
     unsigned short port = 4445;
     int optval = 1;
     ssize_t n;
+
+    /* A client that disconnects early must not kill the server via SIGPIPE. */
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        perror("signal");
+        return 1;
+    }
 
     if (argc > 2) {
         fprintf(stderr, "usage: %s [port]\n", argv[0]);

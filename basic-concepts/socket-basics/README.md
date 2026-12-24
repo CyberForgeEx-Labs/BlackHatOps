@@ -16,6 +16,10 @@ POSIX sockets (Linux server).
 ## Build
 
 ```bash
+# Linux server — via the repo root Makefile:
+make linux        # produces build/socket_server
+
+# or compile directly
 # Linux server
 gcc -Wall -Wextra -O2 -std=c11 -o server socket_server.c
 
@@ -65,7 +69,9 @@ Data From The Server : Hello I'm Server Talking!!
 ## Implementation notes
 
 - The server validates `port` and checks the return values of `socket`,
-  `setsockopt`, `bind`, `listen`, `accept`, `send`, and `recv`.
+  `setsockopt`, `bind`, `listen`, `accept`, `send`, and `recv`. It ignores
+  `SIGPIPE` and retries interrupted sends, so a client that disconnects early
+  is reported as a send error instead of killing the process.
 - The client validates `host`/`port`, checks `socket`, `connect`, `recv`,
   and `send`, and null-terminates the receive buffer before printing.
 - Neither side handles multiple concurrent clients; these are single-shot

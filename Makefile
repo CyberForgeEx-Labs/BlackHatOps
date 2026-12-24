@@ -1,6 +1,6 @@
 # BlackHatOps build targets (educational / authorized testing only).
 #
-# `make linux` builds the POSIX controller.
+# `make linux` builds the POSIX controller and the Linux socket server.
 # `make windows` cross-compiles the Windows agent and examples.
 # Override WINCC to use a native MinGW gcc, e.g. `make windows WINCC=gcc`.
 
@@ -11,7 +11,7 @@ WINFLAGS ?= $(CFLAGS)
 WINSOCK  ?= -lws2_32
 BUILD    ?= build
 
-LINUX_BIN   := $(BUILD)/server
+LINUX_BIN   := $(BUILD)/server $(BUILD)/socket_server
 WINDOWS_BIN := $(BUILD)/backdoor.exe \
                $(BUILD)/socket_client.exe \
                $(BUILD)/reverse_shell.exe \
@@ -29,8 +29,11 @@ windows: $(WINDOWS_BIN)
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(LINUX_BIN): main-project/server.c main-project/protocol.h | $(BUILD)
+$(BUILD)/server: main-project/server.c main-project/protocol.h | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ main-project/server.c
+
+$(BUILD)/socket_server: basic-concepts/socket-basics/socket_server.c | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ basic-concepts/socket-basics/socket_server.c
 
 $(BUILD)/backdoor.exe: main-project/backdoor.c main-project/protocol.h | $(BUILD)
 	$(WINCC) $(WINFLAGS) -o $@ main-project/backdoor.c $(WINSOCK)

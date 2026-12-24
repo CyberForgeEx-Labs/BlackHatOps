@@ -62,7 +62,7 @@ usage details.
 From the repository root:
 
 ```bash
-make linux      # builds build/server with the native compiler
+make linux      # builds build/server and build/socket_server with the native compiler
 make windows    # cross-compiles the Windows binaries into build/
 make all        # both
 make clean
@@ -100,6 +100,10 @@ Distributed under the [MIT License](LICENSE).
 ## Status
 
 The "Basic Concepts" examples compile cleanly with MinGW-w64. `main-project`
-builds on Windows with MinGW-w64; the POSIX controller is intended for Linux
-and was syntax-checked during the last cleanup but not link-tested on a Linux
-host.
+builds on Windows with MinGW-w64. Both Linux/POSIX programs (`build/server`
+and `build/socket_server`) compile warning-free with `-Wall -Wextra -O2
+-std=c11` and were built and exercised end-to-end on a Linux host: the socket
+server exchanged a greeting and message with a TCP client, and the controller
+drove a mock agent through the framed protocol (commands, responses, and
+keylog frames). Both POSIX programs ignore `SIGPIPE` (and retry `EINTR`), so
+a peer that disconnects early no longer terminates the server.

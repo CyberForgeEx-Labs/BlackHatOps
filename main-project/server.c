@@ -13,6 +13,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +30,9 @@ static int send_all(int fd, const void *buf, size_t len)
 
     while (sent < len) {
         ssize_t n = send(fd, p + sent, len - sent, 0);
+        if (n < 0 && errno == EINTR) {
+            continue;
+        }
         if (n <= 0) {
             return 0;
         }
@@ -44,6 +48,9 @@ static int recv_all(int fd, void *buf, size_t len)
 
     while (got < len) {
         ssize_t n = recv(fd, p + got, len - got, 0);
+        if (n < 0 && errno == EINTR) {
+            continue;
+        }
         if (n <= 0) {
             return 0;
         }
@@ -154,6 +161,13 @@ int main(int argc, char **argv)
     int listen_fd;
     int optval = 1;
     struct sockaddr_in server_address;
+
+    /* Treat a peer disconnect as a normal send error instead of a fatal
+     * SIGPIPE, so one dropped agent does not terminate the controller. */
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        perror("signal");
+        return 1;
+    }
 
     if (argc > 2) {
         fprintf(stderr, "usage: %s [port]\n", argv[0]);

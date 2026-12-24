@@ -33,7 +33,7 @@ controller port can speak the protocol.
 From the repository root:
 
 ```bash
-make linux      # build/server (POSIX controller)
+make linux      # build/server, build/socket_server (POSIX)
 make windows    # build/backdoor.exe (MinGW cross-compile)
 ```
 
@@ -103,8 +103,10 @@ On Windows with MSYS2/MinGW use `gcc` in place of
   useful code. Generate your own payload if you are testing in your lab.
 - `ProcessMasquerade` does not modify the PEB image path in the current
   implementation.
-- `server.c` was syntax-checked on this workstation but not link-tested on
-  a real Linux host.
+- `server.c` builds warning-free with `-Wall -Wextra -O2 -std=c11` and was
+  exercised end-to-end on Linux against a mock agent (commands, XOR-coded
+  responses, and keylog frames). It ignores `SIGPIPE`, so a dropped agent
+  connection does not terminate the controller.
 - The agent writes commands through `_popen` without input validation; a
   controller compromise is equivalent to code execution on the agent.
 

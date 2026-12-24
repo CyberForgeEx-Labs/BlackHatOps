@@ -28,6 +28,7 @@ README.
 From the repository root:
 
 ```bash
+make linux                # builds the Linux server into build/socket_server
 make windows              # builds all Windows examples into build/
 make windows WINCC=gcc    # MSYS2/MinGW on Windows
 ```
