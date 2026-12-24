@@ -1,0 +1,19 @@
+# Build artifacts
+build/
+*.exe
+*.o
+*.obj
+*.out
+a.out
+*.dll
+*.lib
+*.a
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*~
+
+# Runtime artifacts
+*.log
