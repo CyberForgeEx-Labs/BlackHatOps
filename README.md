@@ -1,14 +1,36 @@
 # BlackHatOps - Offensive Security Operations
 
 A collection of C programs for **educational and authorized-security-testing
-purposes**. The repository demonstrates socket programming, a reverse shell,
-in-memory shellcode execution, remote process injection, and a Windows
-controller/agent pair.
+purposes only**. The repository demonstrates socket programming, a reverse
+shell, in-memory shellcode execution, remote process injection, and a
+Windows controller/agent pair.
 
 > **Disclaimer**: Use these programs only on systems you own or have explicit
 > written permission to test. Unauthorized use is illegal and unethical. The
 > authors are not responsible for misuse or damage. Always comply with local
 > laws and regulations.
+
+## What each program does
+
+### Basic Concepts (`basic-concepts/`)
+
+| Program | Platform | What it teaches |
+| :--- | :--- | :--- |
+| `socket-basics/` | client: Windows, server: Linux | A minimal TCP client/server pair. The server binds `0.0.0.0:4445`, sends a greeting, receives one message, and exits; the client connects, prints the greeting, sends its own message, and exits. Teaches `socket`/`bind`/`listen`/`accept`/`connect`/`send`/`recv`, `SO_REUSEADDR`, and `inet_pton`. |
+| `reverse-shell/` | Windows | Connects **out** to a listener and attaches `cmd.exe` standard input/output/error to the socket via `CreateProcess` with `STARTF_USESTDHANDLES`. The `cmd.exe` is hidden and runs with the launcher's privileges. Teaches outbound connections and handle inheritance. |
+| `shellcode-execution/` | Windows | Stores an example x64 shellcode (launches `notepad.exe`), allocates memory with `VirtualAlloc` as `PAGE_READWRITE`, copies the bytes, flips the region to `PAGE_EXECUTE_READ` with `VirtualProtect`, then runs it with `CreateThread`. Teaches RW→RX discipline and thread-based code execution. |
+| `process-injection/` | Windows | Takes a target PID, opens it with `OpenProcess` (least privilege), allocates `PAGE_READWRITE` memory with `VirtualAllocEx`, writes an example reverse-shell payload with `WriteProcessMemory`, flips it to `PAGE_EXECUTE_READ` with `VirtualProtectEx`, then starts it with `CreateRemoteThread`. Teaches remote memory management and handle cleanup. |
+
+### Main Project (`main-project/`)
+
+| Program | Platform | What it does |
+| :--- | :--- | :--- |
+| `server.c` | Linux/POSIX | The controller. Binds a port (default `4444`), accepts an agent connection, and sends commands over a length-prefixed wire format. Reads frames until a response arrives, XOR-decodes output, and prints keylog frames as they arrive. Teaches a request/response controller with framing. |
+| `backdoor.c` | Windows | The agent. Connects back to the controller (`host`/`port` overridable), then loops receiving framed commands: `q`, `cd`, `persist`, `keylog`, `inject`, `exploit`, `stealth`, and arbitrary commands run through `_popen`. Also demonstrates ETW/AMSI patching, a keylogger thread, persistence helpers, and an in-memory payload loader. |
+| `protocol.h` | both | Shared frame format (`[type:1][length:4 LE][payload]`), XOR keys, size limits, and little-endian helpers used by both `server.c` and `backdoor.c`. |
+
+Each program's directory also contains its own `README.md` with build and
+usage details.
 
 ## Layout
 
@@ -28,9 +50,6 @@ controller/agent pair.
     ├── server.c                POSIX controller (Linux)
     └── backdoor.c              Windows agent
 ```
-
-Each subdirectory contains its own `README.md` with the details of that
-program.
 
 ## Prerequisites
 
@@ -73,6 +92,10 @@ README for the exact command.
 - Persistence, defense-evasion, and event-log-clearing routines modify the
   host. Test only in isolated virtual machines that you can snapshot and
   restore.
+
+## License
+
+Distributed under the [MIT License](LICENSE).
 
 ## Status
 
