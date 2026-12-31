@@ -110,6 +110,34 @@ On Windows with MSYS2/MinGW use `gcc` in place of
 - The agent writes commands through `_popen` without input validation; a
   controller compromise is equivalent to code execution on the agent.
 
+## Troubleshooting
+
+**Agent reports `WSA error 10061` (connection refused).** The host at the
+address answered but nothing is listening on the port, or a firewall
+rejected it. Check in this order:
+
+1. Is the controller running on the Linux VM? `./build/server 4444`.
+   If it prints `interface enp0s3 10.0.2.15`, that address is the Linux
+   VM's.
+2. Does `ss -ltn | grep 4444` show `0.0.0.0:4444` (the controller binds
+   `INADDR_ANY`)? If it shows `127.0.0.1:4444`, something else is bound.
+3. Is the address you passed to the agent the controller's address and
+   not the agent's own? The agent now prints its own IPv4 addresses and
+   warns when the target matches one of them. Under VirtualBox **plain
+   NAT** every VM gets `10.0.2.15` and VMs cannot reach each other; both
+   VMs must be attached to the same **NAT Network** (or a host-only /
+   bridged adapter) or you must use port forwarding.
+4. Linux firewall: `sudo ufw status`; if active, `sudo ufw allow 4444/tcp`.
+
+**Agent exits immediately with no output when launched from a terminal.**
+Make sure you rebuilt after pulling: the console is hidden only when the
+agent owns it (double-click launch), and startup errors are printed to
+stderr (`debugger detected`, `WSAStartup failed`, `connect ... failed`).
+
+**A directory named `-p` appears next to the repo after `make windows`.**
+That was the old `mkdir -p $(BUILD)` run under cmd.exe; pull the fixed
+Makefile (`@mkdir $(BUILD)`).
+
 ## Prerequisites
 
 - **Controller**: GCC and a POSIX environment (Linux/WSL/MSYS2).

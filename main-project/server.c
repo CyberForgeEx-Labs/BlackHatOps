@@ -12,6 +12,8 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <stdio.h>
@@ -141,6 +143,31 @@ static int wait_for_response(int fd)
     }
 }
 
+/* Print every IPv4 address this host has, so the user knows which address
+ * to hand to the agent. */
+static void print_local_ipv4_addresses(void)
+{
+    struct ifaddrs *ifaddr;
+    struct ifaddrs *ifa;
+
+    if (getifaddrs(&ifaddr) != 0) {
+        return;
+    }
+    for (ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) {
+        char buf[INET_ADDRSTRLEN];
+        struct sockaddr_in *sin;
+
+        if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) {
+            continue;
+        }
+        sin = (struct sockaddr_in *)ifa->ifa_addr;
+        if (inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf))) {
+            printf("    interface %-12s %s\n", ifa->ifa_name, buf);
+        }
+    }
+    freeifaddrs(ifaddr);
+}
+
 static int parse_port(const char *text, unsigned short *out)
 {
     char *end = NULL;
@@ -207,7 +234,8 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    printf("[+] Server listening on port %u\n", (unsigned)port);
+    printf("[+] Server listening on port %u (all interfaces)\n", (unsigned)port);
+    print_local_ipv4_addresses();
     fflush(stdout);
 
     for (;;) {
