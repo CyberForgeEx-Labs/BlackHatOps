@@ -68,6 +68,12 @@ On Windows with MSYS2/MinGW use `gcc` in place of
    overridden at compile time with
    `-DBHO_DEFAULT_SERVER_IP=\"192.0.2.10\"`.
 
+   When started from cmd/PowerShell the agent relaunches itself detached
+   (`CREATE_NO_WINDOW`) and the foreground copy exits immediately, so
+   closing the terminal does not drop the connection. A detached copy
+   logs startup errors to `%TEMP%\bho-agent.log`. When the agent owns its
+   console (double-click, Run key) the window is simply hidden.
+
 3. At the `SHELL$:` prompt, enter commands:
 
    - `whoami`, `dir`, etc. — run through `_popen` on the agent and return
