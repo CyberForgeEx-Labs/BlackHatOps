@@ -9,6 +9,7 @@
  * Usage: ./server [port]        (default port: 4444)
  */
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE /* getifaddrs */
 
 #include <arpa/inet.h>
 #include <errno.h>

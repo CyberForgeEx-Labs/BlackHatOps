@@ -126,8 +126,17 @@ rejected it. Check in this order:
    warns when the target matches one of them. Under VirtualBox **plain
    NAT** every VM gets `10.0.2.15` and VMs cannot reach each other; both
    VMs must be attached to the same **NAT Network** (or a host-only /
-   bridged adapter) or you must use port forwarding.
+   bridged adapter) or you must use port forwarding. `10.0.2.15` is the
+   factory-default address of *every* VM on plain NAT - if both `ip a`
+   (Linux) and `ipconfig` (Windows) show `10.0.2.15`, the agent is
+   talking to itself and will always get error 10061.
 4. Linux firewall: `sudo ufw status`; if active, `sudo ufw allow 4444/tcp`.
+5. Decisive check on the Linux VM while the agent retries:
+   `sudo tcpdump -ni any port 4444`. SYN arriving and RST leaving means
+   the packet reaches the host but nothing accepts it (wrong port,
+   firewall REJECT, or the target is the Windows VM itself). No SYN at
+   all means wrong address, wrong VM network, or the agent is not
+   actually running.
 
 **Agent exits immediately with no output when launched from a terminal.**
 Make sure you rebuilt after pulling: the console is hidden only when the
