@@ -73,12 +73,14 @@ On Windows with MSYS2/MinGW use `gcc` in place of
    - `whoami`, `dir`, etc. — run through `_popen` on the agent and return
      output.
    - `cd <directory>` — change the agent's working directory.
-   - `keylog` — start the keylogger thread (key events arrive as
-     `[key] ...` on the controller).
+   - `keylog` — start the keylogger thread; key events arrive as
+     `[key] ...` on the controller as they are typed.
    - `persist` — attempt Run-key, scheduled-task, service, and WMI
      persistence.
-   - `inject` — run the XOR-obfuscated sample payload (currently a
-     non-executable demo byte string; see `ExecuteEncryptedShellcode`).
+   - `inject` — the bundled payload is a non-executable demo byte string,
+     so by default this replies `no shellcode payload configured` and does
+     nothing. Only with `-DBHO_ENABLE_DEMO_PAYLOAD` is the payload
+     allocated and run (see `ExecuteEncryptedShellcode`).
    - `exploit` — run the exploit chain (shellcode demo + cleanup helpers).
    - `stealth` — apply the bundled evasion helpers.
    - `q` — send quit and close the session.
@@ -100,7 +102,11 @@ On Windows with MSYS2/MinGW use `gcc` in place of
 
 - `AtomBombingInjection` is a stub and performs no injection.
 - The "encrypted payload" is a 32-byte placeholder and does **not** run
-  useful code. Generate your own payload if you are testing in your lab.
+  useful code; decoding it as x86-64 is garbage that faults, which used to
+  terminate the whole agent (`Connection lost`) on `inject`, `exploit` and
+  `stealth`. Execution is therefore disabled unless the agent is rebuilt
+  with `-DBHO_ENABLE_DEMO_PAYLOAD`. Generate your own payload if you are
+  testing in your lab.
 - `ProcessMasquerade` does not modify the PEB image path in the current
   implementation.
 - `server.c` builds warning-free with `-Wall -Wextra -O2 -std=c11` and was
