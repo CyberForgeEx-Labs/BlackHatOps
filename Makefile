@@ -27,7 +27,7 @@ linux: $(LINUX_BIN)
 windows: $(WINDOWS_BIN)
 
 $(BUILD):
-	mkdir -p $(BUILD)
+	@mkdir $(BUILD)
 
 $(BUILD)/server: main-project/server.c main-project/protocol.h | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ main-project/server.c
